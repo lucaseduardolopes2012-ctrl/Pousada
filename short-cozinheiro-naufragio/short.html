@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Short animado</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#141414;color:#eee;font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+#app{display:flex;gap:16px;padding:12px;flex-wrap:wrap;justify-content:center}
+#tela{height:calc(100vh - 24px);max-width:100%;aspect-ratio:9/16;background:#000;border-radius:8px}
+#painel{display:flex;flex-direction:column;gap:8px;width:300px}
+button,.btn{display:block;background:#f97316;color:#111;border:0;border-radius:8px;padding:10px;font-weight:700;cursor:pointer;text-ali gn:center} .sec{background:#2a2a2a;color:#eee} input[type=range]{width:100%} #status{white-space:pre-wrap;font-size:12px;color:#bbb} a{color:#fdba74} </style> </head> <body> <div id="app"> <canvas id="tela" width="1080" height="1920"></canvas> <div id="painel"> <button id="play">Tocar</button> <input id="tempo" type="range" min="0" max="1" step="0.001" value="0"> <label class="btn sec">Narracao (01, 02, 03...)<input id="narr" type="file" accept="audio/*" multiple hidden></label> <label class="btn sec">Trilha (opcional)<input id="trilha" type="file" accept="audio/*" hidden></label> <button id="exportar">Exportar MP4 9:16</button> <div id="status">Carregando...</div> </div> </div> <script type="importmap"> {"imports":{ "three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "mediabunny":"https://cdn.jsdelivr.net/npm/mediabunny@1.65.2/dist/bundles/mediabunny.min.mjs"}} </script> <script type="module"> import * as THREE from 'three'; import {Output, Mp4OutputFormat, BufferTarget, CanvasSource, AudioBufferSource, QUALITY_HIGH, getFirstEncodableVideoCodec, getFirstEncodableAudioCodec} from 'mediabunny'; const W = 1080, H = 1920, FPS = 30, PALAVRAS_POR_SEG = 2.6, VOL_TRILHA = 0.15;
+
+/* ==================== 1. NOME, PALETA E PERSONAGENS (a skill edita) ==================== */
+const NOME_ARQUIVO = 'short-cozinheiro-naufragio';
+const COR = {ceu: 0x9fd3f0, mar: 0x2f80b8, madeira: 0x8a5a35, gelo: 0xc9f0ff, neve: 0xf2f6fa,
+  areia: 0x2e5a73, folha: 0x2f9e44, casco: 0xc0392b, cabine: 0xecf0f1, fumaca: 0x2c3e50, ar: 0x7fe9ff,
+  fundo: 0x0b2a45, parede: 0x1b2a3a, cozinheiro: 0xf2f2f2, mergulho: 0xf4b400};
+
+/* ==================== 2. CENARIOS ==================== */
+function rebocador() {
+  const n = new THREE.Group();
+  n.add(caixa(9, 1.6, 4, COR.casco, 0, 0.5, 0), caixa(3, 2, 3, COR.cabine, -1.5, 2.3, 0), cilindro(0.45, 0.45, 1.6, COR.fumaca, -2, 3.9, 0));
+  const p = cone(2, 2.4, COR.casco, 5.2, 0.5, 0); p.rotation.z = -Math.PI / 2; n.add(p);
+  return n;
+}
+function cozinheiro() { return boneco({casaco: COR.cozinheiro, calca: 0x2a3a5a, pele: 0x8d5524, chapeu: 'bone'}); }
+function mergulhador() { return boneco({casaco: COR.mergulho, calca: 0x222222, pele: 0x1d1d1d, chapeu: 'nenhum'}); }
+function cenaMar(tempestade) {
+  const g = new THREE.Group(), agua = mar(tempestade ? 0x15405f : COR.mar, -0.8);
+  g.add(agua.mesh);
+  if (!tempestade) g.add(sol(30, 25, -60));
+  const nv = rebocador(); g.add(nv);
+  const okene = cozinheiro(); okene.casa.set(1, 1.3, 0.5); nv.add(okene.g);
+  const bonecos = {okene};
+  if (tempestade) {
+    const c1 = boneco({casaco: 0x2980b9, chapeu: 'nenhum'}), c2 = boneco({casaco: 0x27ae60, chapeu: 'nenhum'});
+    c1.casa.set(-3.2, 1.3, 1.1); c2.casa.set(3, 1.3, -0.8); nv.add(c1.g, c2.g); bonecos.c1 = c1; bonecos.c2 = c2;
+  }
+  return {grupo: g, ceu: tempestade ? 0x4a5a6a : 0x8fd0ff, bonecos,
+    animar(u, t) { agua.animar(t); nv.position.y = Math.sin(t * 1.4) * 0.15; nv.rotation.z = tempestade ? u * u * Math.PI * 0.95 : Math.sin(t * 1.1) * 0.03; }};
+}
+function cenaCabine() {
+  const g = new THREE.Group();
+  g.add(chao(0x1b2430, 40), caixa(8, 5, 0.3, COR.parede, 0, 2.5, -2.5), caixa(0.3, 5, 6, COR.parede, 3.2, 2.5, 0.5), caixa(8, 0.3, 6, 0x142030, 0, 4.4, 0.5));
+  const bolsa = malha(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({color: COR.ar, transparent: true, opacity: 0.22}), 0, 3.5, 0);
+  bolsa.rotation.x = Math.PI / 2; g.add(bolsa);
+  const agua = malha(new THREE.PlaneGeometry(8, 7), new THREE.MeshBasicMaterial({color: 0x2b6e8f, transparent: true, opacity: 0.6}), 0, 0.55, 0.5);
+  agua.rotation.x = -Math.PI / 2; g.add(agua);
+  const okene = cozinheiro(); okene.casa.set(0, 0, 0); g.add(okene.g);
+  const mg = mergulhador(); mg.casa.set(-9, 0, 0.6); mg.rotCasa = 0; g.add(mg.g);
+  return {grupo: g, ceu: 0x05080f, bonecos: {okene, mg}, animar(u, t) { agua.position.y = 0.55 + Math.sin(t * 1.5) * 0.04; }};
+}
+function cenaFundo() {
+  const g = new THREE.Group();
+  g.add(chao(COR.areia, 120), caixa(9, 2.4, 4, COR.casco, 0, 4.2, 0), caixa(3, 3, 3.4, COR.cabine, -1.5, 1.5, 0), cilindro(0.45, 0.45, 1.6, COR.fumaca, -2, 1.0, 0));
+  const p = cone(2, 2.4, COR.casco, 5.2, 4.2, 0); p.rotation.z = -Math.PI / 2; g.add(p);
+  for (const [x, z, r] of [[-7, 4, 1.2], [8, 3, 1.5], [6, -5, 1]]) g.add(esfera(r, 0x3b6a80, x, r * 0.5, z));
+  const bol = []; for (let i = 0; i < 16; i++) bol.push(esfera(0.12 + (i % 3) * 0.05, 0xbfeaff, ((i * 37) % 11) - 5, i * 0.8, ((i * 17) % 7) - 2)), g.add(bol[i]);
+  const m1 = mergulhador(), m2 = mergulhador(); m1.casa.set(1.5, 0, 5); m2.casa.set(-30, 0, 3); g.add(m1.g, m2.g);
+  return {grupo: g, ceu: COR.fundo, bonecos: {m1, m2}, animar(u, t) { bol.forEach((b, i) => { b.position.y = (i * 0.8 + t * 0.9) % 12; }); }};
+}
+function cenaSuperficie() {
+  const g = new THREE.Group(), agua = mar(COR.mar, -0.8); g.add(agua.mesh, sol(30, 25, -60));
+  g.add(caixa(12, 2, 5, 0x34495e, 0, 0.8, 0), caixa(3, 3, 4, COR.cabine, -3.5, 3.3, 0), esfera(1.3, 0xf39c12, 3.5, 3.1, 0), cilindro(0.5, 0.5, 0.5, 0x7f8c8d, 3.5, 4.5, 0));
+  const okene = cozinheiro(), mg = mergulhador(); okene.casa.set(1.5, 1.8, 1.2); mg.casa.set(5, 1.8, 1.4); g.add(okene.g, mg.g);
+  return {grupo: g, ceu: 0x9ad7ff, bonecos: {okene, mg}, animar(u, t) { agua.animar(t); }};
+}
+const CENAS = {conves: () => cenaMar(false), tempestade: () => cenaMar(true), cabine: cenaCabine, fundo: cenaFundo, superficie: cenaSuperficie};
+
+/* ==================== 3. PLANOS ==================== */
+const PLANOS = [
+  {cena: 'fundo', texto: '60 HORAS\nSUBMERSO',
+   narr: 'Em 2013, um cozinheiro passou *60* horas vivo, preso num navio virado no fundo do mar.',
+   cam: {de: [0, 20, 16], para: [0, 6, 16], alvoDe: [0, 3, 0], alvoPara: [0, 3.5, 0]},
+   acoes: [['m1', 'olhar', {alvo: [0, 3, 0], t: [0.1, 1]}]]},
+  {cena: 'conves',
+   narr: 'Ele era Harrison Okene, de 29 anos, *cozinheiro* do rebocador Jascon-4, na costa da Nigéria.',
+   cam: {de: [-2, 3.4, 9], para: [0.5, 3.0, 4.8], alvo: [1, 2.8, 0.5]},
+   acoes: [['okene', 'falar', {t: [0, 0.6]}], ['okene', 'apontar', {braco: 'D', t: [0.5, 1]}]]},
+  {cena: 'tempestade',
+   narr: 'Em 26 de maio, o mar bravo *virou* o rebocador, com 12 pessoas a bordo.',
+   cam: {de: [12, 4, 7], para: [10, 3, 5], alvo: [0, 1.5, 0]},
+   acoes: [['okene', 'susto', {t: [0.3, 1]}], ['c1', 'negar', {t: [0.2, 0.8]}], ['c2', 'susto', {t: [0.4, 1]}]]},
+  {cena: 'cabine',
+   narr: 'Okene estava no banheiro quando tudo virou, e os outros 11 *morreram*.',
+   cam: {de: [0, 2.4, 6], para: [0, 2.4, 4.2], alvoDe: [0, 2.2, 0], alvoPara: [0, 2.3, 0], mov: 'chicote', tremor: 0.08},
+   acoes: [['okene', 'susto', {t: [0.2, 0.8]}]]},
+  {cena: 'cabine',
+   narr: 'Ele achou uma pequena *bolsa de ar* dentro de uma cabine, e ficou lá.',
+   cam: {orbita: {centro: [0, 0, 0], raio: 5, altura: 2.4, de: -50, para: 20}, alvo: [0, 2.1, 0]},
+   acoes: [['okene', 'olhar', {alvo: [0, 4.2, 1], t: [0, 0.6]}], ['okene', 'comemorar', {t: [0.6, 1]}]]},
+  {cena: 'cabine',
+   narr: 'Ali, no escuro e com medo de tubarão, ele *rezou* e esperou.',
+   cam: {de: [0, 2.6, 7], para: [0, 2.4, 3.6], alvo: [0, 2.2, 0]},
+   acoes: [['okene', 'triste', {t: [0, 0.5]}], ['okene', 'falar', {t: [0.5, 1]}]]},
+  {cena: 'fundo', texto: '4 CORPOS ACHADOS',
+   narr: 'Mergulhadores desceram só pra buscar *corpos*, e já tinham achado 4.',
+   cam: {de: [-6, 2.5, 10], para: [4, 2.5, 10], alvoDe: [-6, 2, 3], alvoPara: [4, 2, 3], mov: 'linear'},
+   acoes: [['m1', 'andar', {de: [-6, 0, 3], para: [4, 0, 3], t: [0, 1], linear: true}], ['m2', 'andar', {de: [-8, 0, 3], para: [2, 0, 3], t: [0, 1], linear: true}], ['m1', 'olhar', {alvo: [0, 3, 0], t: [0.3, 0.7]}]]},
+  {cena: 'cabine',
+   narr: 'Aí um mergulhador viu uma *mão* no corredor, e achou que fosse mais um corpo.',
+   cam: {de: [-6, 2.2, 6.5], para: [-1, 2.2, 5.5], alvoDe: [-6, 1.8, 0.6], alvoPara: [-1, 1.8, 0.6]},
+   acoes: [['mg', 'andar', {de: [-7, 0, 0.6], para: [-2, 0, 0.6], t: [0, 0.85]}], ['mg', 'olhar', {alvo: [0, 1.8, 0.6], t: [0.4, 1]}], ['okene', 'acenar', {braco: 'D', t: [0.5, 1]}]]},
+  {cena: 'cabine',
+   narr: 'Mas a mão se mexeu e *agarrou* o mergulhador: Okene estava vivo.',
+   cam: {de: [-1, 2.2, 6], para: [-0.9, 2.2, 3.8], alvo: [-0.8, 2.0, 0.5]},
+   acoes: [['mg', 'andar', {de: [-1.9, 0, 0.6], para: [-1.7, 0, 0.6], t: [0, 1]}], ['okene', 'apontar', {braco: 'D', t: [0.1, 0.6]}], ['mg', 'susto', {t: [0.3, 0.7]}], ['okene', 'comemorar', {t: [0.7, 1]}]]},
+  {cena: 'superficie', texto: '60 HORAS NA CÂMARA',
+   narr: 'Ele saiu num sino de mergulho e ainda passou *60* horas numa câmara pra descomprimir.',
+   cam: {de: [8, 3, 12], para: [8, 9, 12], alvoDe: [3, 2.5, 0], alvoPara: [3, 5, 0]},
+   acoes: [['okene', 'comemorar', {t: [0.3, 0.9]}], ['mg', 'acenar', {braco: 'E', t: [0.4, 0.9]}]]},
+  {cena: 'superficie',
+   narr: 'Afundado a 30 metros, o cozinheiro de 29 anos *voltou* pra contar.',
+   cam: {orbita: {centro: [1.5, 1.8, 1.2], raio: 5, altura: 1.7, de: -40, para: 30}, alvo: [1.5, 3.5, 1.2]},
+   acoes: [['okene', 'falar', {t: [0, 0.8]}], ['okene', 'acenar', {braco: 'E', t: [0.6, 1]}]]},
+];
+
+/* ==================== MOTOR (nao precisa mexer daqui pra baixo) ==================== */
+const GRAD = (() => { const t = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
+t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+function toon(c) { return new THREE.MeshToonMaterial({color: c, gradientMap: GRAD}); }
+function malha(geo, cor, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, typeof cor === 'number' ? toon(cor) : cor);
+m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; }
+function caixa(w, h, d, c, x, y, z) { return malha(new THREE.BoxGeometry(w, h, d), c, x, y, z); }
+function cilindro(r1, r2, h, c, x, y, z) { return malha(new THREE.CylinderGeometry(r1, r2, h, 14), c, x, y, z); }
+function cone(r, h, c, x, y, z) { return malha(new THREE.ConeGeometry(r, h, 12), c, x, y, z); }
+function esfera(r, c, x, y, z) { return malha(new THREE.SphereGeometry(r, 22, 16), c, x, y, z); }
+function chao(c, tam = 120) { const m = malha(new THREE.PlaneGeometry(tam, tam), c); m.rotation.x = -Math.PI / 2; m.castShadow = false; return m; } function sol(x, y, z) { const m = new THREE.Mesh(new THREE.SphereGeometry(3, 24, 16), new THREE.MeshBasicMaterial({color: 0xffe066})); m.position.set(x, y, z); return m; } function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; } function mar(c, y) { const geo = new THREE.PlaneGeometry(160, 160, 70, 70), m = malha(geo, c); m.castShadow = false; m.rotation.x = -Math.PI / 2; m.position.y = y; const base = geo.attributes.position.array.slice(); return {mesh: m, animar(t) { const p = geo.attributes.position.array; for (let i = 0; i < p.length; i += 3) p[i + 2] = Math.sin(base[i] * 0.35 + t * 1.6) * 0.12 + Math.cos(base[i + 1] * 0.28 + t * 1.2) * 0.1; geo.attributes.position.needsUpdate = true; geo.computeVertexNormals(); }}; } function flocos(n, seed) { const r = rnd(seed), base = new Float32Array(n * 3), geo = new THREE.BufferGeometry(); for (let i = 0; i < n; i++) { base[i * 3] = r() * 40 - 20; base[i * 3 + 1] = r() * 14; base[i * 3 + 2] = r() * 30 - 20; } geo.setAttribute('position', new THREE.BufferAttribute(base.slice(), 3));
+
+const obj = new THREE.Points(geo, new THREE.PointsMaterial({color: 0xffffff, size: 0.12}));
+return {obj, animar(t) { const p = geo.attributes.position.array;
+for (let i = 0; i < n; i++) { p[i * 3 + 1] = ((base[i * 3 + 1] - t * 1.2) % 14 + 14) % 14; p[i * 3] = base[i * 3] + Math.sin(t + i) * 0.3; } geo.attributes.position.needsUpdate = true; }}; } function pinheiro(x, z, a = 4) { const p = new THREE.Group(); p.add(cilindro(0.2, 0.25, a * 0.3, 0x5b3a22, 0, a * 0.15, 0), cone(a * 0.32, a * 0.55, 0x1f6f4a, 0, a * 0.5, 0), cone(a * 0.24, a * 0.42, 0x237a52, 0, a * 0.75, 0), cone(a * 0.1, a * 0.18, COR.neve, 0, a * 0.97, 0)); p.position.set(x, 0, z); return p; } function palmeira(x, z, a = 4.5) { const p = new THREE.Group(); for (let i = 0; i < 6; i++) p.add(cilindro(0.22 - i * 0.015, 0.25 - i * 0.015, a / 6, 0x8b5e34, Math.sin(i * 0.5) * 0.08 * i, a / 12 + i * a / 6, 0)); const tx = Math.sin(2.5) * 0.4; for (let i = 0; i < 7; i++) { const ang = i / 7 * Math.PI * 2, f = esfera(1, COR.folha, tx + Math.cos(ang) * 1.2, a - 0.15, Math.sin(ang) * 1.2); f.scale.set(1.8, 0.12, 0.45); f.rotation.y = -ang; f.rotation.z = -0.35; p.add(f); } p.position.set(x, 0, z); return p; } function navio() { const n = new THREE.Group(); n.add(caixa(7, 1.4, 2.4, COR.madeira, 0, -0.2, 0), caixa(7.2, 0.15, 2.5, 0x6b4226, 0, 0.55, 0)); const proa = cone(1.2, 2.2, COR.madeira, 4.6, -0.2, 0); proa.rotation.z = -Math.PI / 2; n.add(proa); for (const x of [-1.8, 1.4]) n.add(cilindro(0.12, 0.14, 6, 0x5b3a22, x, 3.4, 0), caixa(0.08, 2.6, 2.2, 0xf5f0e1, x + 0.15, 3.8, 0)); for (let i = 0; i < 4; i++) n.add(caixa(0.8, 0.6, 0.8, COR.gelo, -2.6 + i * 1.2, 0.95, 0)); return n; } function jornal() { const c = document.createElement('canvas'); c.width = 768; c.height = 1024; const x = c.getContext('2d'); x.fillStyle = '#efe4cc'; x.fillRect(0, 0, 768, 1024); x.fillStyle = '#1c1917'; x.textAlign = 'center'; x.font = 'bold 62px Georgia, serif'; x.fillText('The Boston Gazette', 384, 105); x.fillRect(40, 135, 688, 6); x.font = '30px Georgia, serif'; x.fillText('BOSTON, 1806', 384, 188); x.fillRect(40, 212, 688, 3); x.font = '900 128px Georgia, serif'; x.fillText('NAO E', 384, 365); x.fillText('PIADA', 384, 500); x.font = 'italic 40px Georgia, serif'; ['Um navio saiu para a Martinica', 'com uma carga de gelo.', 'Esperamos que nao vire', 'um negocio escorregadio.'].forEach((l, i) => x.fillText(l, 384, 600 + i * 56)); x.fillStyle = '#a8a29e'; for (let i = 0; i < 8; i++) { x.fillRect(60, 850 + i * 20, 300, 8); x.fillRect(408, 850 + i * 20, 300, 8); } const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.6), new THREE.MeshBasicMaterial({map: tex})); } function boneco({casaco = 0xb91c1c, calca = 0x1f2937, pele = 0xf8f4ee, chapeu = 'cartola', escala = 1} = {}) { const g = new THREE.Group(), p = {g, casa: new THREE.Vector3(), rotCasa: 0}; p.corpo = malha(new THREE.CapsuleGeometry(0.42, 0.6, 6, 12), casaco, 0, 1.3, 0); g.add(p.corpo); const perna = x => { const v = new THREE.Group(); v.position.set(x, 0.95, 0); v.add(cilindro(0.11, 0.1, 0.85, calca, 0, -0.42, 0), caixa(0.22, 0.12, 0.36, 0x111111, 0, -0.88, 0.07)); g.add(v); return v; }; const braco = x => { const v = new THREE.Group(); v.position.set(x, 1.72, 0); v.add(cilindro(0.09, 0.08, 0.72, casaco, 0, -0.36, 0), esfera(0.12, pele, 0, -0.76, 0)); g.add(v); return v; }; p.pe = perna(-0.2); p.pd = perna(0.2); p.be = braco(-0.52); p.bd = braco(0.52); p.cab = new THREE.Group(); p.cab.position.set(0, 2.35, 0); g.add(p.cab); p.cab.add(esfera(0.6, pele, 0, 0, 0)); p.olhos = [-0.2, 0.2].map(x => { const o = esfera(0.075, 0x111111, x, 0.06, 0.55); p.cab.add(o); return o; }); p.sobr = [-0.2, 0.2].map(x => { const s = caixa(0.2, 0.04, 0.04, 0x111111, x, 0.24, 0.53); p.cab.add(s); return s; }); p.boca = esfera(0.13, 0x3b0d0d, 0, -0.22, 0.53); p.boca.scale.set(1.3, 0.25, 0.5); p.cab.add(p.boca); if (chapeu === 'cartola') p.cab.add(cilindro(0.75, 0.75, 0.05, 0x111111, 0, 0.5, 0), cilindro(0.42, 0.45, 0.75, 0x111111, 0, 0.88, 0)); if (chapeu === 'coco') { const c = esfera(0.5, 0x292524, 0, 0.42, 0); c.scale.y = 0.75; p.cab.add(c, cilindro(0.68, 0.68, 0.04, 0x292524, 0, 0.42, 0)); } if (chapeu === 'bone') { const c = esfera(0.62, casaco, 0, 0.14, 0); c.scale.y = 0.62; p.cab.add(c, caixa(0.55, 0.05, 0.45, casaco, 0, 0.22, 0.6)); } if (chapeu === 'palha') p.cab.add(cilindro(0.95, 0.95, 0.04, 0xe8c872, 0, 0.45, 0), cilindro(0.45, 0.5, 0.35, 0xe8c872, 0, 0.62, 0)); g.scale.setScalar(escala); return p; } function poseBase(p) { for (const k of ['pe', 'pd', 'be', 'bd']) p[k].rotation.set(0, 0, 0); p.be.rotation.z = -0.12; p.bd.rotation.z = 0.12; p.cab.rotation.set(0, 0, 0); p.corpo.rotation.set(0, 0, 0); p.boca.scale.y = 0.25; p.olhos.forEach(o => o.scale.setScalar(1)); p.sobr.forEach(s => { s.position.y = 0.24; s.rotation.z = 0; }); if (p.carga) p.carga.visible = false; if (p.poseExtra) p.poseExtra(p); } const sm = k => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k); const c01 = k => Math.max(0, Math.min(1, k)); const V = a => new THREE.Vector3(...a); const ACOES = { falar(p, e, s) { p.boca.scale.y = 0.25 + e * (Math.abs(Math.sin(s * 13)) * 0.55 + Math.abs(Math.sin(s * 7.3)) * 0.4); p.cab.rotation.x += Math.sin(s * 5) * 0.06 * e; p.bd.rotation.x += (-0.35 + Math.sin(s * 3) * 0.3) * e; }, apontar(p, e, s, o) { const b = o.braco === 'E' ? p.be : p.bd; b.rotation.x = -1.45 * e; b.rotation.z *= 1 - e; }, acenar(p, e, s, o) { const b = o.braco === 'E' ? p.be : p.bd, l = o.braco === 'E' ? -1 : 1;
+
+b.rotation.z = l * (0.12 + 2.5 * e + Math.sin(s * 10) * 0.3 * e); },
+comemorar(p, e, s) { p.be.rotation.z = -0.12 - 2.6 * e; p.bd.rotation.z = 0.12 + 2.6 * e;
+p.g.position.y += Math.abs(Math.sin(s * 8)) * 0.35 * e; p.boca.scale.y = 0.25 + 0.8 * e; },
+rir(p, e, s) { p.boca.scale.y = 0.3 + e * (0.7 + Math.abs(Math.sin(s * 16)) * 0.4); p.cab.rotation.x -= 0.25 * e;
+p.corpo.rotation.z = Math.sin(s * 14) * 0.05 * e; p.g.position.y += Math.abs(Math.sin(s * 14)) * 0.06 * e;
+p.sobr.forEach(x => x.position.y = 0.24 + 0.05 * e); },
+susto(p, e, s, o, k) { p.olhos.forEach(x => x.scale.setScalar(1 + 0.8 * e)); p.sobr.forEach(x => x.position.y = 0.24 + 0.09 * e); p.be.rotation.z = -0.12 - 1.0 * e; p.bd.rotation.z = 0.12 + 1.0 * e; p.cab.rotation.x -= 0.2 * e; p.boca.scale.set(0.8, 0.25 + 0.6 * e, 0.5); p.g.position.y += Math.sin(c01(k * 3) * Math.PI) * 0.45; }, triste(p, e) { p.cab.rotation.x += 0.38 * e; p.boca.scale.y = 0.25 - 0.12 * e; p.sobr[0].rotation.z = -0.3 * e; p.sobr[1].rotation.z = 0.3 * e; p.be.rotation.x = p.bd.rotation.x = -0.15 * e; }, negar(p, e, s) { p.cab.rotation.y += Math.sin(s * 11) * 0.45 * e; }, carregar(p, e) { p.be.rotation.x = p.bd.rotation.x = -1.25 * e; p.be.rotation.z = 0.15 * e; p.bd.rotation.z = -0.15 * e; if (!p.carga) { p.carga = caixa(0.85, 0.6, 0.6, COR.gelo, 0, 1.45, 0.75); p.g.add(p.carga); } p.carga.visible = e > 0.4; }, olhar(p, e, s, o) { const a = Math.atan2(o.alvo[0] - p.g.position.x, o.alvo[2] - p.g.position.z) - p.g.rotation.y; p.cab.rotation.y += Math.max(-1.2, Math.min(1.2, Math.atan2(Math.sin(a), Math.cos(a)))) * e; }, pular(p, e, s, o, k) { p.g.position.y += Math.abs(Math.sin(k * Math.PI * (o.vezes || 2))) * 0.5 * e; }, }; function animarBoneco(p, acoes, u, s) { poseBase(p); const pos = p.casa.clone(); let rot = p.rotCasa, andando = false; const andares = acoes.filter(a => a[0] === 'andar'); if (andares.length && u < andares[0][1].t[0]) pos.copy(V(andares[0][1].de)); for (const [, o] of andares) { if (u < o.t[0]) break; const k = c01((u - o.t[0]) / (o.t[1] - o.t[0])), de = V(o.de), para = V(o.para); pos.lerpVectors(de, para, o.linear ? k : sm(k)); rot = Math.atan2(para.x - de.x, para.z - de.z); if (k > 0 && k < 1) andando = true; } for (const [tipo, o] of acoes) if (tipo === 'virar' && u >= o.t[0]) { const k = sm(c01((u - o.t[0]) / (o.t[1] - o.t[0]))); let d = o.ang - rot; d = Math.atan2(Math.sin(d), Math.cos(d)); rot += d * k; } p.g.position.copy(pos); p.g.rotation.y = rot; if (andando) { const f = s * 9; p.pe.rotation.x = Math.sin(f) * 0.6; p.pd.rotation.x = -Math.sin(f) * 0.6; p.be.rotation.x = -Math.sin(f) * 0.5; p.bd.rotation.x = Math.sin(f) * 0.5; p.g.position.y = Math.abs(Math.sin(f)) * 0.08; } for (const [tipo, o] of acoes) { if (tipo === 'andar' || tipo === 'virar' || !ACOES[tipo]) continue; const [a, b] = o.t || [0, 1]; if (u < a || u > b) continue; const k = (u - a) / (b - a), e = sm(Math.min(1, k / 0.15, (1 - k) / 0.15)); ACOES[tipo](p, e, s, o, k); } } const tela = document.getElementById('tela'), ctx = tela.getContext('2d'); const renderer = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true}); renderer.setPixelRatio(1); renderer.setSize(W, H, false); renderer.shadowMap.enabled = true; const cena3d = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, W / H, 0.1, 500), alvo = new THREE.Vector3(); const luz = new THREE.DirectionalLight(0xfff1d6, 2.2); luz.position.set(12, 20, 10); luz.castShadow = true; luz.shadow.mapSize.set(2048, 2048); luz.shadow.bias = -0.0004; luz.shadow.normalBias = 0.03; Object.assign(luz.shadow.camera, {left: -25, right: 25, top: 25, bottom: -25, far: 90}); cena3d.add(new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.3), luz); const PRONTAS = {}; for (const [nome, f] of Object.entries(CENAS)) { PRONTAS[nome] = f(); cena3d.add(PRONTAS[nome].grupo); } let NARR = [], TRILHA = null, LINHA = [], TOTAL = 0, tAtual = 0; function montarLinha() { let t = 0; LINHA = PLANOS.map((pl, i) => { const palavras = pl.narr.trim().split(/ /), nd = NARR[i] ? NARR[i].duration : palavras.length / PALAVRAS_POR_SEG; const it = {ini: t, dur: Math.max(pl.min || 1.8, nd + 0.55), narrIni: t + 0.15, narrDur: nd}; const gr = []; for (const w of palavras) { const limpa = w.replace(/\*/g, ''), ult = gr[gr.length - 1]; if (ult && ult.curta && ult.n < 2) { ult.txt += ' ' + limpa; ult.dest ||= w.includes('*'); ult.n++; ult.peso += limpa.length + 1; ult.curta = false; } else gr.push({txt: limpa, dest: w.includes('*'), n: 1, curta: limpa.replace(/[^\p{L}\d]/gu, '').length <= 3, peso: limpa.length + 2}); } const soma = gr.reduce((a, x) => a + x.peso, 0); let tt = it.narrIni; for (const x of gr) { x.ini = tt; tt += nd * x.peso / soma; x.fim = tt; } it.legenda = gr; t += it.dur; return it; }); TOTAL = t; } function cameraDoPlano(c, u, s) {
+
+const k = c.mov === 'linear' ? u : c.mov === 'chicote' ? 1 - Math.pow(1 - u, 4) : sm(u);
+if (c.orbita) { const o = c.orbita, a = THREE.MathUtils.degToRad(o.de + (o.para - o.de) * k);
+camera.position.set(o.centro[0] + Math.sin(a) * o.raio, o.centro[1] + o.altura, o.centro[2] + Math.cos(a) * o.raio);
+} else camera.position.lerpVectors(V(c.de), V(c.para), k);
+alvo.lerpVectors(V(c.alvoDe || c.alvo), V(c.alvoPara || c.alvo), k);
+const tr = c.tremor ?? 0.03; camera.position.x += Math.sin(s * 1.7) * tr; camera.position.y += Math.sin(s * 2.3) * tr;
+camera.fov = c.lente || 50; camera.updateProjectionMatrix(); camera.lookAt(alvo);
+}
+function texto(linhas, y, tam, cor, alpha, escala = 1) {
+ctx.save(); ctx.globalAlpha = alpha; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+ctx.font = `900 ${tam}px "Arial Black", "Helvetica Neue", Arial, sans-serif`;
+const larg = Math.max(...linhas.map(l => ctx.measureText(l).width)), f = Math.min(1, (W - 160) / larg) * escala;
+ctx.translate(W / 2, y); ctx.scale(f, f); ctx.lineWidth = tam * 0.18; ctx.strokeStyle = '#111'; ctx.fillStyle = cor;
+linhas.forEach((l, i) => { const yy = (i - (linhas.length - 1) / 2) * tam * 1.08; ctx.strokeText(l, 0, yy); ctx.fillText(l, 0, yy); }); ctx.restore(); } function renderAt(t) { t = Math.max(0, Math.min(t, TOTAL - 1e-4)); tAtual = t; let i = LINHA.findIndex(it => t < it.ini + it.dur); if (i < 0) i = LINHA.length - 1; const it = LINHA[i], pl = PLANOS[i], u = (t - it.ini) / it.dur, s = t - it.ini, cena = PRONTAS[pl.cena]; for (const c of Object.values(PRONTAS)) c.grupo.visible = c === cena; cena3d.background = new THREE.Color(cena.ceu); cena3d.fog = new THREE.Fog(cena.ceu, 45, 140); for (const [nome, p] of Object.entries(cena.bonecos)) animarBoneco(p, (pl.acoes || []).filter(a => a[0] === nome).map(a => [a[1], a[2] || {}]), u, s); cena.animar && cena.animar(u, t, s); cameraDoPlano(pl.cam, u, s); renderer.render(cena3d, camera); ctx.drawImage(renderer.domElement, 0, 0, W, H); if (pl.texto) texto(pl.texto.split('\n'), 330, 112, '#ffffff', (i === 0 ? 1 : c01(s / 0.25)) * c01((it.dur - s) / 0.2)); const lg = it.legenda.find(x => t >= x.ini && t < x.fim + 0.08); if (lg) texto([lg.txt], 1390, 104, lg.dest ? '#FFD43B' : '#ffffff', 1, 1 + 0.12 * (1 - c01((t - lg.ini) / 0.1))); } const $ = id => document.getElementById(id), status = m => $('status').textContent = m; let actx = null, tocando = false, t0Real = 0, tIni = 0, fontes = []; function parar() { tocando = false; fontes.forEach(f => { try { f.stop(); } catch (e) {} }); fontes = []; $('play').textContent = 'Tocar'; } function tocar() { if (tocando) return parar(); actx = actx || new AudioContext(); actx.resume(); tocando = true; $('play').textContent = 'Pausar'; tIni = tAtual >= TOTAL - 0.05 ? 0 : tAtual; t0Real = actx.currentTime + 0.05; const toca = (buf, quando, ganho = 1, loop = false) => { const f = actx.createBufferSource(), g = actx.createGain(); f.buffer = buf; f.loop = loop; g.gain.value = ganho; f.connect(g).connect(actx.destination); if (quando >= 0) f.start(t0Real + quando); else f.start(t0Real, loop ? (-quando) % buf.duration : -quando); fontes.push(f); }; LINHA.forEach((it, i) => { const b = NARR[i]; if (b && it.narrIni + b.duration > tIni) toca(b, it.narrIni - tIni); }); if (TRILHA) toca(TRILHA, -tIni, VOL_TRILHA, true); const p0 = performance.now() + 50; const loop = () => { if (!tocando) return; let t = tIni + (performance.now() - p0) / 1000; if (t >= TOTAL) { t = TOTAL; parar(); } renderAt(Math.max(tIni, t)); $('tempo').value = tAtual / TOTAL; requestAnimationFrame(loop); }; requestAnimationFrame(loop); } async function decodificar(arquivos) { const ac = new AudioContext(), lista = [...arquivos].sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true})); return Promise.all(lista.map(async f => ac.decodeAudioData(await f.arrayBuffer()))); } function usarNarracao(buffers) { NARR = buffers; montarLinha(); renderAt(0); status(`Narracao: ${buffers.length} arquivos para ${PLANOS.length} planos. Duracao: ${TOTAL.toFixed(1)} s.`); } async function mixar() { if (!NARR.some(Boolean) && !TRILHA) return null; const sr = 48000, oc = new OfflineAudioContext(2, Math.ceil(TOTAL * sr), sr); LINHA.forEach((it, i) => { if (!NARR[i]) return; const f = oc.createBufferSource(); f.buffer = NARR[i]; f.connect(oc.destination); f.start(it.narrIni); }); if (TRILHA) { const f = oc.createBufferSource(), g = oc.createGain(); f.buffer = TRILHA; f.loop = true; g.gain.setValueAtTime(VOL_TRILHA, 0); g.gain.setValueAtTime(VOL_TRILHA, Math.max(0, TOTAL - 1.2)); g.gain.linearRampToValueAtTime(0, TOTAL); f.connect(g).connect(oc.destination); f.start(0); } return oc.startRendering(); } function fatiar(buf, seg) { const n = Math.ceil(buf.duration / seg), sr = buf.sampleRate, out = []; for (let i = 0; i < n; i++) { const a = Math.round(i * seg * sr), b = Math.min(buf.length, Math.round((i + 1) * seg * sr)); const f = new AudioBuffer({length: b - a, numberOfChannels: buf.numberOfChannels, sampleRate: sr});
+
+for (let c = 0; c < buf.numberOfChannels; c++) f.copyToChannel(buf.getChannelData(c).subarray(a, b), c); out.push(f); }
+return out;
+}
+let exportando = false;
+async function exportar({baixar = true} = {}) {
+if (exportando) return; parar(); exportando = true;
+try {
+const vcodec = await getFirstEncodableVideoCodec(['avc', 'hevc', 'vp9', 'av1'], {width: W, height: H});
+if (!vcodec) throw new Error('este navegador nao codifica video. Use o Chrome ou o Edge no computador.');
+const out = new Output({format: new Mp4OutputFormat({fastStart: 'in-memory'}), target: new BufferTarget()});
+const vsrc = new CanvasSource(tela, {codec: vcodec, quality: QUALITY_HIGH}); out.addVideoTrack(vsrc, {frameRate: FPS});
+const mix = await mixar(); let asrc = null, pedacos = [];
+if (mix) { const acodec = await getFirstEncodableAudioCodec(['aac', 'opus'], {numberOfChannels: 2, sampleRate: 48000});
+if (acodec) { asrc = new AudioBufferSource({codec: acodec, quality: QUALITY_HIGH}); out.addAudioTrack(asrc); pedacos =
+fatiar(mix, 1); } }
+await out.start();
+const N = Math.ceil(TOTAL * FPS), t0 = performance.now();
+for (let f = 0; f < N; f++) {
+if (asrc && f % FPS === 0 && pedacos.length) await asrc.add(pedacos.shift());
+renderAt(f / FPS); await vsrc.add(f / FPS, 1 / FPS);
+if (f % 15 === 0) { status(`Exportando: ${Math.round(100 * f / N)}% (quadro ${f} de ${N})`); await new Promise(r => setTimeout(r, 0)); } } while (asrc && pedacos.length) await asrc.add(pedacos.shift()); await out.finalize(); const blob = new Blob([out.target.buffer], {type: 'video/mp4'}), url = URL.createObjectURL(blob); window.SHORT.ultimo = blob; const a = document.createElement('a'); a.href = url; a.download = NOME_ARQUIVO + '.mp4'; a.textContent = 'Baixar ' + a.download; $('painel').append(a); if (baixar) a.click(); status(`Pronto: ${N} quadros, ${(blob.size / 1e6).toFixed(1)} MB, video ${vcodec}${asrc ? ' com audio' : ' sem audio'}, em ${((performance.now() - t0) / 1000).toFixed(0)} s.`); return {quadros: N, bytes: blob.size, codec: vcodec, audio: !!asrc}; } catch (e) { status('Erro no export: ' + e.message); throw e; } finally { exportando = false; } } $('play').onclick = tocar; $('tempo').oninput = e => { parar(); renderAt(e.target.value * TOTAL); }; $('narr').onchange = async e => { status('Lendo a narracao...'); usarNarracao(await decodificar(e.target.files)); }; $('trilha').onchange = async e => { TRILHA = (await decodificar(e.target.files))[0]; status('Trilha carregada.'); }; $('exportar').onclick = () => exportar(); window.SHORT = {renderAt, exportar, usarNarracao, PLANOS, get total() { return TOTAL; }, get linha() { return LINHA; }}; montarLinha(); const q = new URLSearchParams(location.search); renderAt(q.has('t') ? parseFloat(q.get('t')) : 0); status(`${PLANOS.length} planos, ${TOTAL.toFixed(1)} s sem narracao. Carregue a narracao (um arquivo por plano) ou exporte assim.`); </script> </body> </html>
