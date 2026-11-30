@@ -81,6 +81,10 @@ h1.nome { color: var(--titulo, inherit); font-family: var(--display); font-weigh
 .secao { padding: clamp(44px, 6vw, 80px) 0; border-top: 1px solid var(--fio); }
 .secao-cab { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; margin-bottom: 26px; }
 h2.titulo { font-family: var(--display); }
+.q-textos { display: grid; gap: 6px; max-width: 34em; }
+.q-textos p { margin: 0; max-width: none; }
+.q-textos p:empty { display: none; }
+.q-textos .q-fixo { font-weight: 500; }
 .secao h2.titulo { color: var(--titulo, inherit); }
 h2.titulo { font-variation-settings: "wdth" 80, "opsz" 72; font-size: clamp(34px, 5vw, 56px); line-height: .95; font-weight: 750; letter-spacing: -.03em; }
 .secao-cab p { color: var(--sobre-preto); max-width: 32em; }
@@ -527,6 +531,7 @@ h1.nome .le { display: inline-block; transform-origin: 0 100%; }
       endereco: "Rua Ferreira Lopes, 128 – Guaraqueçaba, PR",
       mapa: "https://www.google.com/maps/place/Pousada+Guar%C3%A1+%2F+DoThon/@-25.2986895,-48.9382581,10z/data=!4m13!1m2!2m1!1spousada+guara+dothon!3m9!1s0x94db0b081e9cdd0d:0x4b2598d8a23c1f52!5m2!4m1!1i2!8m2!3d-25.2986895!4d-48.3285169!15sChRwb3VzYWRhIGd1YXJhIGRvbnRvbpIBA2lubuABAA!16s%2Fg%2F11h0mpwdxz?entry=ttu&g_ep=EgoyMDI2MTExNS4wIKXMDSoASAFQAw%3D%3D",
       zap: "5541996336644", zapTexto: "(41) 99633-6644 (Thon)",
+      quartosTexto: "Quartos de Solteiro e Casal, com banheiro, roupa de cama e banho, ventilador, televisão, internet, estacionamento, quiosque e espaço café!",
       avaliacoes: [
         { t: "Pousada bem agradável e tranquila, café da manhã simples e fresquinho. O café do Thon é sensacional! O Thon é um ótimo anfitrião, soube recomendar excelentes passeios e lugares para comer. Também recomendou o barqueiro Marcos que nos levou em passeios incríveis. Sem os conselhos do Thon acho que a viagem não teria sido tão legal e isso foi o diferencial da pousada. Quarto simples e banheiro bacana. Quiosque para sentar e relaxar ao ar livre. Lugar silencioso ao lado da pracinha do skate, pertinho do trapiche pra ir a pé.", nota: 5, quando: "Avaliação no Google" },
         { t: "Excelente experiência! A pousada tem uma recepção muito acolhedora, com atendimento atencioso desde a chegada. O café da manhã é simples, porém, bem servido. Além disso, recebemos ótimas indicações de lugares para conhecer na região e tivemos conversas muito agradáveis com o Thon. O ambiente é tranquilo, organizado e com clima familiar. Com certeza voltaremos e recomendamos muito!", nota: 5, quando: "Avaliação no Google" },
@@ -646,7 +651,7 @@ h1.nome .le { display: inline-block; transform-origin: 0 100%; }
 
     ${galeria()}
     <section class="secao" id="quartos"><div class="dentro">
-      <div class="secao-cab"><h2 class="titulo">Quartos</h2><p id="q-legenda" aria-live="polite"></p></div>
+      <div class="secao-cab"><h2 class="titulo">Quartos</h2><div class="q-textos">${CASA && CASA.quartosTexto ? `<p class="q-fixo">${esc(CASA.quartosTexto)}</p>` : ""}<p id="q-legenda" aria-live="polite"></p></div></div>
       <div class="grade-q" id="grade-q"></div>
     </div></section>
 
@@ -837,7 +842,7 @@ h1.nome .le { display: inline-block; transform-origin: 0 100%; }
     const chave = S.livres ? S.buscaN : 0, anima = chave !== chaveQuartos, pulsa = S.quarto && S.quarto !== quartoAntes; chaveQuartos = chave; quartoAntes = S.quarto;
     const leg = $("q-legenda");
     if (!Q.length) { leg.textContent = ""; $("grade-q").innerHTML = `<p class="espera" style="background:var(--azul);color:var(--nevoa)">A pousada ainda não cadastrou os quartos. ${zap ? "Fale com ela pelo WhatsApp." : ""}</p>`; return; }
-    if (!S.livres) leg.textContent = "Escolha as datas no bilhete para ver o que está livre e quanto fica a estadia.";
+    if (!S.livres) leg.textContent = CASA && CASA.quartosTexto ? "" : "Escolha as datas no bilhete para ver o que está livre e quanto fica a estadia.";
     else { const ok = Q.filter(q => S.livres.has(q.id) && q.capacidade >= pessoas()).length; leg.textContent = ok ? `${plural(ok, "quarto livre", "quartos livres")} para ${plural(pessoas(), "pessoa", "pessoas")}, ${dia(S.entrada)} a ${dia(S.saida)}.` : `Nenhum quarto livre para ${plural(pessoas(), "pessoa", "pessoas")} nessas datas. Tente outras datas${zap ? " ou fale com a pousada pelo WhatsApp" : ""}.`; }
     $("grade-q").innerHTML = Q.map(q => {
       const livre = S.livres && S.livres.get(q.id), cabe = q.capacidade >= pessoas(), pode = livre && cabe;
