@@ -901,13 +901,14 @@ table.tab { width: 100%; border-collapse: collapse; min-width: 760px; }
     });
   }
   function gavetaQuarto(q) {
-    const f = q || { nome: `Quarto ${S.quartos.length + 1}`, tipo: "Casal", capacidade: 2, diaria: "", ativo: true };
+    const f = q || { nome: `Quarto ${S.quartos.length + 1}`, tipo: "Casal", capacidade: 2, diaria: "", ativo: true, descricao: "" };
     abreGaveta(`${cabGaveta(q ? "Editar quarto" : "Adicionar quarto")}
       <form class="meio" id="f-q" novalidate><div class="campos">
         <label class="todo">Nome ou número<input id="q-nome" maxlength="60" value="${esc(f.nome)}"></label>
         <label>Tipo<input id="q-tipo" maxlength="40" value="${esc(f.tipo)}" list="tipos"><datalist id="tipos"><option>Casal</option><option>Solteiro</option><option>Duplo</option><option>Triplo</option><option>Família</option><option>Suíte</option><option>Chalé</option></datalist></label>
         <label>Cabem<input id="q-cap" type="number" min="1" max="20" value="${f.capacidade}"></label>
         <label class="todo">${S.pousada.cobranca === "pessoa" ? "Diária por pessoa (R$)" : "Diária do quarto (R$)"} <small>${S.pousada.cobranca === "pessoa" ? "o valor de UMA pessoa por noite" : "o valor do quarto por noite"}</small><input id="q-dia" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex.: 180 ou 180,50" value="${f.diaria === "" ? "" : esc(String(Number(f.diaria) || "").replace(".", ","))}"></label>
+        <label class="todo">Descrição <small>aparece no site, no cartão do quarto: camas, vista, o que tem no quarto</small><textarea id="q-desc" maxlength="500" rows="4" placeholder="Ex.: 1 cama de casal e 1 de solteiro. Varanda com vista para o jardim, banheiro privativo e Wi-Fi grátis.">${esc(f.descricao || "")}</textarea></label>
         <label class="todo" style="display:flex;gap:10px;align-items:center"><input id="q-ativo" type="checkbox" style="width:18px;height:18px;accent-color:var(--salvia)" ${f.ativo ? "checked" : ""}> Quarto em uso <small>(desmarcado, ele some do site)</small></label></div>
         <p class="erro" id="q-err" role="alert" hidden></p></form>
       <footer><button class="btn btn--cheio btn--grande" type="submit" form="f-q" style="flex:1">${q ? "Salvar quarto" : "Adicionar quarto"}</button></footer>`);
@@ -916,7 +917,7 @@ table.tab { width: 100%; border-collapse: collapse; min-width: 760px; }
       // aceita 180, 180.50, 180,50, 1.000,50 e "R$ 180"
       const bruto = $("q-dia").value.replace(/[^\d.,]/g, "");
       const numero = !bruto ? NaN : bruto.includes(",") ? Number(bruto.replace(/\./g, "").replace(",", ".")) : /^\d{1,3}(\.\d{3})+$/.test(bruto) ? Number(bruto.replace(/\./g, "")) : Number(bruto);
-      const d = { nome: $("q-nome").value.trim(), tipo: $("q-tipo").value.trim(), capacidade: Number($("q-cap").value), diaria: Math.round(numero * 100) / 100, ativo: $("q-ativo").checked };
+      const d = { nome: $("q-nome").value.trim(), tipo: $("q-tipo").value.trim(), capacidade: Number($("q-cap").value), diaria: Math.round(numero * 100) / 100, descricao: $("q-desc").value.trim(), ativo: $("q-ativo").checked };
       if (!d.nome) { err.textContent = "Dê um nome ou número ao quarto."; err.hidden = false; return; }
       if (!(d.diaria >= 0) || d.diaria > 100000) { err.textContent = "Coloque a diária só com números, por exemplo 180 ou 180,50."; err.hidden = false; return; }
       if (d.ativo && d.diaria <= 0) { err.textContent = "Coloque a diária para o quarto aparecer no site. Se ainda não tem o valor, desmarque \"Quarto em uso\"."; err.hidden = false; return; }
